@@ -1,0 +1,409 @@
+{
+  "datasets": [
+    {
+      "name": "ds_subscribers_by_state",
+      "displayName": "Subscribers by state",
+      "queryLines": [
+        "SELECT state,\n",
+        "       COUNT(*) AS subscribers,\n",
+        "       SUM(CASE WHEN device_supports_5g THEN 1 ELSE 0 END) AS subs_5g\n",
+        "FROM   main.jeremy_herbert_telco_workshop.raw_subscribers\n",
+        "GROUP BY state\n",
+        "ORDER BY subscribers DESC;"
+      ]
+    },
+    {
+      "name": "ds_monthly_revenue",
+      "displayName": "Monthly revenue by plan family",
+      "queryLines": [
+        "SELECT b.billing_period,\n",
+        "       s.plan_family,\n",
+        "       ROUND(SUM(b.amount_due_aud), 2) AS revenue_aud\n",
+        "FROM   main.jeremy_herbert_telco_workshop.raw_bills b\n",
+        "JOIN   main.jeremy_herbert_telco_workshop.raw_subscribers s\n",
+        "       ON s.subscriber_id = b.subscriber_id\n",
+        "GROUP BY b.billing_period, s.plan_family\n",
+        "ORDER BY b.billing_period;"
+      ]
+    },
+    {
+      "name": "ds_incidents_by_cause",
+      "displayName": "Incidents by cause and severity",
+      "queryLines": [
+        "SELECT cause,\n",
+        "       severity,\n",
+        "       COUNT(*) AS incidents\n",
+        "FROM   main.jeremy_herbert_telco_workshop.raw_network_incidents\n",
+        "WHERE  started_at <= current_timestamp()\n",
+        "GROUP BY cause, severity\n",
+        "ORDER BY incidents DESC;"
+      ]
+    },
+    {
+      "name": "ds_top_congested_sites",
+      "displayName": "Top 20 most-congested cell sites",
+      "queryLines": [
+        "SELECT cell_site_id,\n",
+        "       state,\n",
+        "       technology,\n",
+        "       twelve_month_failures,\n",
+        "       congestion_index\n",
+        "FROM   main.jeremy_herbert_telco_workshop.raw_cell_sites\n",
+        "ORDER BY congestion_index DESC\n",
+        "LIMIT 20;"
+      ]
+    },
+    {
+      "name": "ds_kpis",
+      "displayName": "Headline KPIs",
+      "queryLines": [
+        "SELECT\n",
+        "  (SELECT COUNT(*) FROM main.jeremy_herbert_telco_workshop.raw_subscribers) AS total_subscribers,\n",
+        "  (SELECT ROUND(SUM(amount_due_aud), 2)\n",
+        "     FROM main.jeremy_herbert_telco_workshop.raw_bills\n",
+        "    WHERE billing_period = (SELECT MAX(billing_period) FROM main.jeremy_herbert_telco_workshop.raw_bills)) AS revenue_latest_month_aud,\n",
+        "  (SELECT COUNT(*)\n",
+        "     FROM main.jeremy_herbert_telco_workshop.raw_network_incidents\n",
+        "    WHERE severity = 'P1'\n",
+        "      AND started_at >= current_timestamp() - INTERVAL 30 DAY\n",
+        "      AND started_at <= current_timestamp()) AS p1_incidents_last_30d,\n",
+        "  (SELECT ROUND(AVG(congestion_index), 1)\n",
+        "     FROM main.jeremy_herbert_telco_workshop.raw_cell_sites) AS avg_congestion_index;"
+      ]
+    },
+    {
+      "name": "ds_incidents_map",
+      "displayName": "Incidents geo points",
+      "queryLines": [
+        "SELECT incident_id,\n",
+        "       state,\n",
+        "       cause,\n",
+        "       severity,\n",
+        "       affected_subscribers,\n",
+        "       latitude,\n",
+        "       longitude\n",
+        "FROM   main.jeremy_herbert_telco_workshop.raw_network_incidents\n",
+        "WHERE  started_at <= current_timestamp();"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "page_overview",
+      "displayName": "Executive Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Optus Telco Analytics — Executive Overview\n",
+                "Headline KPIs, revenue trend, and subscriber distribution across Australia."
+              ]
+            }
+          },
+          "position": { "x": 0, "y": 0, "width": 6, "height": 1 }
+        },
+        {
+          "widget": {
+            "name": "kpi_total_subscribers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    { "name": "total_subscribers", "expression": "`total_subscribers`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": { "fieldName": "total_subscribers", "displayName": "Total subscribers" }
+              },
+              "frame": { "title": "Total subscribers", "showTitle": true }
+            }
+          },
+          "position": { "x": 0, "y": 1, "width": 1, "height": 2 }
+        },
+        {
+          "widget": {
+            "name": "kpi_revenue",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    { "name": "revenue_latest_month_aud", "expression": "`revenue_latest_month_aud`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": { "fieldName": "revenue_latest_month_aud", "displayName": "Latest month revenue (AUD)" }
+              },
+              "frame": { "title": "Latest month revenue (AUD)", "showTitle": true }
+            }
+          },
+          "position": { "x": 1, "y": 1, "width": 1, "height": 2 }
+        },
+        {
+          "widget": {
+            "name": "kpi_p1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    { "name": "p1_incidents_last_30d", "expression": "`p1_incidents_last_30d`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": { "fieldName": "p1_incidents_last_30d", "displayName": "P1 incidents (30d)" }
+              },
+              "frame": { "title": "P1 incidents (30d)", "showTitle": true }
+            }
+          },
+          "position": { "x": 2, "y": 1, "width": 1, "height": 2 }
+        },
+        {
+          "widget": {
+            "name": "kpi_congestion",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    { "name": "avg_congestion_index", "expression": "`avg_congestion_index`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": { "fieldName": "avg_congestion_index", "displayName": "Avg congestion index" }
+              },
+              "frame": { "title": "Avg congestion index", "showTitle": true }
+            }
+          },
+          "position": { "x": 3, "y": 1, "width": 1, "height": 2 }
+        },
+        {
+          "widget": {
+            "name": "subs_by_state",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_subscribers_by_state",
+                  "fields": [
+                    { "name": "state",       "expression": "`state`" },
+                    { "name": "subscribers", "expression": "`subscribers`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": { "fieldName": "state",       "displayName": "State" },
+                "y": { "fieldName": "subscribers", "displayName": "Subscribers" }
+              },
+              "frame": { "title": "Subscribers by state", "showTitle": true }
+            }
+          },
+          "position": { "x": 0, "y": 3, "width": 3, "height": 4 }
+        },
+        {
+          "widget": {
+            "name": "revenue_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_monthly_revenue",
+                  "fields": [
+                    { "name": "billing_period", "expression": "`billing_period`" },
+                    { "name": "plan_family",    "expression": "`plan_family`" },
+                    { "name": "revenue_aud",    "expression": "`revenue_aud`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x":     { "fieldName": "billing_period", "displayName": "Month" },
+                "y":     { "fieldName": "revenue_aud",    "displayName": "Revenue (AUD)" },
+                "color": { "fieldName": "plan_family",    "displayName": "Plan family" }
+              },
+              "frame": { "title": "Monthly revenue by plan family", "showTitle": true }
+            }
+          },
+          "position": { "x": 3, "y": 3, "width": 3, "height": 4 }
+        }
+      ]
+    },
+    {
+      "name": "page_network",
+      "displayName": "Network Reliability",
+      "layout": [
+        {
+          "widget": {
+            "name": "header_nw",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Network Reliability\n",
+                "Incident drivers, severity mix, and the cell sites putting the most pressure on the network."
+              ]
+            }
+          },
+          "position": { "x": 0, "y": 0, "width": 6, "height": 1 }
+        },
+        {
+          "widget": {
+            "name": "incidents_stacked",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_incidents_by_cause",
+                  "fields": [
+                    { "name": "cause",     "expression": "`cause`" },
+                    { "name": "severity",  "expression": "`severity`" },
+                    { "name": "incidents", "expression": "`incidents`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x":     { "fieldName": "cause",     "displayName": "Cause" },
+                "y":     { "fieldName": "incidents", "displayName": "Incidents" },
+                "color": { "fieldName": "severity",  "displayName": "Severity" }
+              },
+              "frame": { "title": "Incidents by cause and severity", "showTitle": true }
+            }
+          },
+          "position": { "x": 0, "y": 1, "width": 3, "height": 4 }
+        },
+        {
+          "widget": {
+            "name": "top_congested_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_top_congested_sites",
+                  "fields": [
+                    { "name": "cell_site_id",          "expression": "`cell_site_id`" },
+                    { "name": "state",                 "expression": "`state`" },
+                    { "name": "technology",            "expression": "`technology`" },
+                    { "name": "twelve_month_failures", "expression": "`twelve_month_failures`" },
+                    { "name": "congestion_index",      "expression": "`congestion_index`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  { "fieldName": "cell_site_id",          "displayName": "Cell site" },
+                  { "fieldName": "state",                 "displayName": "State" },
+                  { "fieldName": "technology",            "displayName": "Technology" },
+                  { "fieldName": "twelve_month_failures", "displayName": "12-month failures" },
+                  { "fieldName": "congestion_index",      "displayName": "Congestion index" }
+                ]
+              },
+              "frame": { "title": "Top 20 most-congested cell sites", "showTitle": true }
+            }
+          },
+          "position": { "x": 3, "y": 1, "width": 3, "height": 4 }
+        }
+      ]
+    },
+    {
+      "name": "page_map",
+      "displayName": "Incidents Map",
+      "layout": [
+        {
+          "widget": {
+            "name": "header_map",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Incidents map — Australia\n",
+                "Each point is a network incident, coloured by severity and sized by affected subscribers."
+              ]
+            }
+          },
+          "position": { "x": 0, "y": 0, "width": 6, "height": 1 }
+        },
+        {
+          "widget": {
+            "name": "incidents_point_map",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_incidents_map",
+                  "fields": [
+                    { "name": "incident_id",          "expression": "`incident_id`" },
+                    { "name": "state",                "expression": "`state`" },
+                    { "name": "cause",                "expression": "`cause`" },
+                    { "name": "severity",             "expression": "`severity`" },
+                    { "name": "affected_subscribers", "expression": "`affected_subscribers`" },
+                    { "name": "latitude",             "expression": "`latitude`" },
+                    { "name": "longitude",            "expression": "`longitude`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "symbol-map",
+              "encodings": {
+                "latitude":  { "fieldName": "latitude",  "displayName": "Latitude" },
+                "longitude": { "fieldName": "longitude", "displayName": "Longitude" },
+                "color":     { "fieldName": "severity",  "displayName": "Severity" },
+                "size":      { "fieldName": "affected_subscribers", "displayName": "Affected subscribers" }
+              },
+              "frame": { "title": "Incidents — Australia", "showTitle": true }
+            }
+          },
+          "position": { "x": 0, "y": 1, "width": 6, "height": 6 }
+        }
+      ]
+    }
+  ]
+}
